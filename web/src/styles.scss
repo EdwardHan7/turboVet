@@ -1,0 +1,89 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Theme tokens */
+:root {
+  /* light default */
+  --bg: #f6f8fa;
+  --panel: #ffffff;
+  --text: #0b1220;
+  --muted: #5b6b79;
+  --primary: #2563eb;
+  --accent: #0ea5e9;
+  --danger: #ef4444;
+  --border: #d0d7de;
+  --active: #dbeafe; /* light blue */
+}
+
+:root.dark {
+  --bg: #0b0f14;
+  --panel: #131a22;
+  --text: #e6edf3;
+  --muted: #a0b3c0;
+  --primary: #4f8cff;
+  --accent: #00d1b2;
+  --danger: #ef4444;
+  --border: #263241;
+  --active: #1e2836;
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica Neue, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+}
+
+button {
+  background: var(--primary);
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+
+input, select, textarea {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+/* Enhanced selects (dropdowns) */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding-right: 36px; /* room for chevron */
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 20 20' fill='none'><path d='M6 8l4 4 4-4' stroke='%235b6b79' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.04);
+}
+
+select:hover {
+  box-shadow: 0 2px 6px rgba(0,0,0,.06);
+}
+
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37,99,235,.25);
+}
+
+option {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+}

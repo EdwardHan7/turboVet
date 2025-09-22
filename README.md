@@ -1,96 +1,132 @@
-# Turbovets
+# TurboVets — Secure Task Management (Nx Monorepo)
 
-<a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
+This is a minimal, timeboxed implementation of a secure task management system using an Nx monorepo with a NestJS API (Prisma + PostgreSQL) and an Angular web app. Focus: security, scalability, modularity, clear RBAC.
 
-✨ Your new, shiny [Nx workspace](https://nx.dev) is ready ✨.
+## Setup
 
-[Learn more about this workspace setup and its capabilities](https://nx.dev/getting-started/intro#learn-nx?utm_source=nx_project&amp;utm_medium=readme&amp;utm_campaign=nx_projects) or run `npx nx graph` to visually explore what was created. Now, let's get you up to speed!
+Prereqs:
+- Node 20+
+- Docker Desktop (or local PostgreSQL 16)
 
-## Run tasks
-
-To run tasks with Nx use:
-
-```sh
-npx nx <target> <project-name>
+Environment (`.env` at repo root):
+```
+DATABASE_URL="postgresql://turbovets:turbovets@localhost:5432/turbovets?schema=public"
+JWT_SECRET="dev-secret-change"
+JWT_REFRESH_SECRET="dev-refresh-change"
 ```
 
-For example:
-
-```sh
-npx nx build myproject
+Database:
+```
+docker compose up -d
+npx prisma migrate dev --name init
+npm run seed
 ```
 
-These targets are either [inferred automatically](https://nx.dev/concepts/inferred-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or defined in the `project.json` or `package.json` files.
+Run API:
+```
+npx nx serve api
+```
+Swagger: http://localhost:3000/api/docs
 
-[More about running tasks in the docs &raquo;](https://nx.dev/features/run-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+Run Web:
+```
+npx nx serve web
+```
+App: http://localhost:4200
 
-## Add new projects
+Demo credentials:
+- email: owner@demo.dev
+- password: Password123!
 
-While you could add new projects to your workspace manually, you might want to leverage [Nx plugins](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) and their [code generation](https://nx.dev/features/generate-code?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) feature.
+## Monorepo Layout
 
-To install a new plugin you can use the `nx add` command. Here's an example of adding the React plugin:
-```sh
-npx nx add @nx/react
+- `api/` (NestJS)
+  - `src/prisma` Prisma service
+  - `src/auth` JWT auth, refresh, roles decorator/guard
+  - `src/tasks` Tasks CRUD with org scoping
+  - `main.ts` global prefix, validation, helmet, CORS, Swagger
+- `web/` (Angular)
+  - Minimal login page and tasks page
+  - HTTP interceptor adds `Authorization: Bearer <token>`
+- `prisma/` Prisma schema, migrations, `seed.cjs`
+
+## Data Model (Prisma)
+
+- Organization(id, name, createdAt, updatedAt)
+- User(id, email, passwordHash, name, createdAt, updatedAt)
+- Membership(id, userId, orgId, role) — roles: OWNER, ADMIN, MANAGER, MEMBER, GUEST
+- Project(id, orgId, name, createdAt, updatedAt)
+- Task(id, orgId, projectId, title, description?, status, priority, assigneeId?, dueDate?, createdBy, updatedBy?, createdAt, updatedAt)
+- AuditLog(id, orgId, actorId, action, entity, entityId, diff?, at)
+
+All business entities carry `orgId`; task queries are hard-scoped by `orgId` (from JWT payload).
+
+## Access Control (RBAC)
+
+- Token payload: `{ sub: userId, orgId, role }`
+- Guards: `JwtAuthGuard` + `RolesGuard` on controllers
+- Service-level checks:
+  - Update/Delete Task: Admin/Manager/Owner can modify any; Members can modify tasks they created or are assigned
+- All DB queries include `orgId` filter
+
+## API Samples
+
+Auth
+- POST `/api/auth/login`
+```
+{ "email": "owner@demo.dev", "password": "Password123!" }
+```
+- POST `/api/auth/refresh`
+```
+{ "refreshToken": "<jwt>" }
 ```
 
-Use the plugin's generator to create new projects. For example, to create a new React app or library:
+Tasks
+- GET `/api/tasks?projectId=proj_demo&status=TODO&limit=20&page=1`
+- POST `/api/tasks`
+```
+{ "projectId": "proj_demo", "title": "Onboard Dr. Smith", "priority": "HIGH" }
+```
+- PATCH `/api/tasks/:id`
+```
+{ "status": "IN_PROGRESS" }
+```
+- DELETE `/api/tasks/:id`
 
-```sh
-# Generate an app
-npx nx g @nx/react:app demo
+Audit
+- GET `/api/audit-log` (Owner/Admin)
 
-# Generate a library
-npx nx g @nx/react:lib some-lib
+### ERD (Mermaid)
+```
+erDiagram
+  Organization ||--o{ Project : has
+  Organization ||--o{ Membership : has
+  User ||--o{ Membership : has
+  Project ||--o{ Task : has
+  Organization ||--o{ Task : owns
+  Organization ||--o{ AuditLog : owns
 ```
 
-You can use `npx nx list` to get a list of installed plugins. Then, run `npx nx list <plugin-name>` to learn about more specific capabilities of a particular plugin. Alternatively, [install Nx Console](https://nx.dev/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) to browse plugins and generators in your IDE.
+## Frontend
 
-[Learn more about Nx plugins &raquo;](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) | [Browse the plugin registry &raquo;](https://nx.dev/plugin-registry?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+- Login form -> stores access token in `localStorage`
+- HTTP interceptor injects bearer token
+- Tasks page: Kanban with drag & drop; create/edit/delete; search/priority filter; sort by created/priority
+- AuthGuard redirects unauthenticated users to `/login`
 
-## Set up CI!
+## Security Notes
 
-### Step 1
+- JWT access (15m) + refresh (7d)
+- bcrypt hashed passwords
+- `ValidationPipe` (whitelist/transform)
+- Helmet; CORS restricted to `http://localhost:4200`
+- Org-level query scoping
 
-To connect to Nx Cloud, run the following command:
+## Future Enhancements
 
-```sh
-npx nx connect
-```
-
-Connecting to Nx Cloud ensures a [fast and scalable CI](https://nx.dev/ci/intro/why-nx-cloud?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) pipeline. It includes features such as:
-
-- [Remote caching](https://nx.dev/ci/features/remote-cache?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task distribution across multiple machines](https://nx.dev/ci/features/distribute-task-execution?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Automated e2e test splitting](https://nx.dev/ci/features/split-e2e-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task flakiness detection and rerunning](https://nx.dev/ci/features/flaky-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-### Step 2
-
-Use the following command to configure a CI workflow for your workspace:
-
-```sh
-npx nx g ci-workflow
-```
-
-[Learn more about Nx on CI](https://nx.dev/ci/intro/ci-with-nx#ready-get-started-with-your-provider?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Install Nx Console
-
-Nx Console is an editor extension that enriches your developer experience. It lets you run tasks, generate code, and improves code autocompletion in your IDE. It is available for VSCode and IntelliJ.
-
-[Install Nx Console &raquo;](https://nx.dev/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Useful links
-
-Learn more:
-
-- [Learn more about this workspace setup](https://nx.dev/getting-started/intro#learn-nx?utm_source=nx_project&amp;utm_medium=readme&amp;utm_campaign=nx_projects)
-- [Learn about Nx on CI](https://nx.dev/ci/intro/ci-with-nx?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Releasing Packages with Nx release](https://nx.dev/features/manage-releases?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [What are Nx plugins?](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-And join the Nx community:
-- [Discord](https://go.nx.dev/community)
-- [Follow us on X](https://twitter.com/nxdevtools) or [LinkedIn](https://www.linkedin.com/company/nrwl)
-- [Our Youtube channel](https://www.youtube.com/@nxdevtools)
-- [Our blog](https://nx.dev/blog?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+- Refresh token persistence/rotation & revocation list
+- Fine-grained permissions (policy-based)
+- Optimistic concurrency (versioning)
+- Comments/attachments + malware scanning
+- Websocket live updates; richer audit queries; metrics/tracing
+- NgRx store/effects for full state management

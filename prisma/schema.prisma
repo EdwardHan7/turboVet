@@ -1,0 +1,111 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MANAGER
+  MEMBER
+  GUEST
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  passwordHash String
+  name         String
+  memberships  Membership[]
+  tasks        Task[]        @relation("AssignedTasks")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+model Organization {
+  id          String        @id @default(cuid())
+  name        String
+  members     Membership[]
+  projects    Project[]
+  tasks       Task[]
+  auditLogs   AuditLog[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model Membership {
+  id      String        @id @default(cuid())
+  user    User          @relation(fields: [userId], references: [id])
+  userId  String
+  org     Organization  @relation(fields: [orgId], references: [id])
+  orgId   String
+  role    Role
+  @@unique([userId, orgId])
+}
+
+model Project {
+  id        String        @id @default(cuid())
+  org       Organization  @relation(fields: [orgId], references: [id])
+  orgId     String
+  name      String
+  tasks     Task[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  @@index([orgId])
+}
+
+model Task {
+  id          String        @id @default(cuid())
+  org         Organization  @relation(fields: [orgId], references: [id])
+  orgId       String
+  project     Project       @relation(fields: [projectId], references: [id])
+  projectId   String
+  title       String
+  description String?
+  status      TaskStatus    @default(TODO)
+  priority    TaskPriority  @default(MEDIUM)
+  assignee    User?         @relation("AssignedTasks", fields: [assigneeId], references: [id])
+  assigneeId  String?
+  dueDate     DateTime?
+  createdBy   String
+  updatedBy   String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  @@index([orgId, projectId, status])
+}
+
+model AuditLog {
+  id        String        @id @default(cuid())
+  org       Organization  @relation(fields: [orgId], references: [id])
+  orgId     String
+  actorId   String
+  action    String
+  entity    String
+  entityId  String
+  diff      Json?
+  at        DateTime      @default(now())
+  @@index([orgId, at])
+}
